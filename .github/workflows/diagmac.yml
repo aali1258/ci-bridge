@@ -1,0 +1,16 @@
+﻿name: diagmac
+on:
+  workflow_dispatch:
+jobs:
+  m13:
+    runs-on: macos-13
+    steps:
+      - run: echo m13; sw_vers
+  m15:
+    runs-on: macos-15
+    steps:
+      - run: echo m15; sw_vers
+  mlat:
+    runs-on: macos-latest
+    steps:
+      - run: echo mlat; sw_vers
