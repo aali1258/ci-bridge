@@ -1,0 +1,85 @@
+name: Build arrizo8 IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      flutter_version:
+        description: 'Flutter version'
+        required: false
+        default: '3.50.1'
+      ref:
+        description: 'source ref of private repo'
+        required: false
+        default: 'main'
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 90
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@v4
+        with:
+          repository: aali1258/arrizo8
+          ref: ${{ github.event.inputs.ref }}
+          token: ${{ secrets.GH_PAT }}
+          path: app
+
+      - name: Show source
+        run: |
+          cd app
+          ls -la
+          grep -n '^version' pubspec.yaml
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ github.event.inputs.flutter_version }}
+          channel: stable
+          cache: true
+
+      - name: Toolchain info
+        run: |
+          flutter --version
+          dart --version
+          xcodebuild -version
+          pod --version
+
+      - name: Pub get
+        run: |
+          cd app
+          flutter pub get
+
+      - name: Build iOS (no codesign)
+        run: |
+          cd app
+          flutter build ios --release --no-codesign 2>&1 | tee ../flutter_build.log
+        timeout-minutes: 70
+
+      - name: Package unsigned IPA
+        run: |
+          cd app/build/ios/iphoneos
+          ls -la
+          rm -rf Runner.app/_CodeSignature Runner.app/embedded.mobileprovision
+          rm -rf Payload && mkdir -p Payload
+          cp -R Runner.app Payload/
+          zip -qry arrizo8-unsigned.ipa Payload
+          ls -lh arrizo8-unsigned.ipa
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Runner.app/Info.plist || true
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Runner.app/Info.plist || true
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' Runner.app/Info.plist || true
+          du -sh Runner.app
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: arrizo8-ipa
+          path: app/build/ios/iphoneos/arrizo8-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: flutter_build.log
+          if-no-files-found: ignore
